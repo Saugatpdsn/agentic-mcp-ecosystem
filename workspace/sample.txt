@@ -1,0 +1,4 @@
+Agentic MCP Ecosystem
+
+This is our first text document.
+We are building a filesystem MCP server.
