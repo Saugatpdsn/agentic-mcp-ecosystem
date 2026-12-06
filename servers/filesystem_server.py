@@ -26,7 +26,7 @@ def get_safe_path(file_path: str) -> Path:
 
 # Tool 1: LIST FILES
 
-@mcp.tool()
+
 
 @mcp.tool()
 def list_files(directory: str = ".") -> dict:

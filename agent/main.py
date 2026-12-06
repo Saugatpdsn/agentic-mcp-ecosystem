@@ -2,6 +2,7 @@
 import asyncio
 import os
 
+from contextlib import AsyncExitStack
 from dotenv import load_dotenv
 from mcp import Client
 
@@ -16,9 +17,9 @@ from agent.mcp_tools import (
 from agent.graph import build_graph
 
 
-# ------------------------------------------
+# --------------------------------------------------
 # ENVIRONMENT CONFIGURATION
-# ------------------------------------------
+# --------------------------------------------------
 
 load_dotenv()
 
@@ -29,10 +30,15 @@ MODEL_NAME = os.getenv(
     "gemini-2.5-flash",
 )
 
+SERVER_NAMES = [
+    "filesystem",
+    "database",
+]
 
-# ------------------------------------------
+
+# --------------------------------------------------
 # MAIN APPLICATION
-# ------------------------------------------
+# --------------------------------------------------
 
 async def main():
 
@@ -49,26 +55,112 @@ async def main():
 
     model = ChatGoogleGenerativeAI(
         model=MODEL_NAME,
-        timeout =120,
-        max_retries = 3,
+        timeout=120,
+        max_retries=3,
     )
 
     print("Gemini initialized.")
 
-    # Start MCP server and establish connection.
-    async with Client(create_server_parameters()) as client:
+    # AsyncExitStack keeps successful connections alive
+    # and closes them automatically when the application exits.
+    async with AsyncExitStack() as stack:
 
-        print("\nConnected to MCP server.")
+        server_clients = {}
+        failed_connections = []
 
-        # Dynamically discover MCP tools.
-        tools = await discover_langchain_tools(client)
+        # --------------------------------------------------
+        # CONNECT TO SERVERS INDEPENDENTLY
+        # --------------------------------------------------
 
-        print("\nDiscovered MCP tools:")
+        print("\nConnecting to MCP servers...")
+
+        for server_name in SERVER_NAMES:
+
+            try:
+                print(f"\nConnecting to {server_name}...")
+
+                server_params = create_server_parameters(
+                    server_name
+                )
+
+                client = await stack.enter_async_context(
+                    Client(server_params)
+                )
+
+                server_clients[server_name] = client
+
+                print(
+                    f"{server_name} MCP connected successfully."
+                )
+
+            except Exception as error:
+                failed_connections.append(server_name)
+
+                print(
+                    f"WARNING: Could not connect to "
+                    f"{server_name} MCP server."
+                )
+                print(f"Reason: {error}")
+
+        # --------------------------------------------------
+        # CHECK AVAILABLE SERVERS
+        # --------------------------------------------------
+
+        if not server_clients:
+            raise RuntimeError(
+                "No MCP servers could be connected. "
+                "Check your server files and dependencies."
+            )
+
+        print("\n===================================")
+        print("       CONNECTION SUMMARY")
+        print("===================================")
+
+        print(
+            f"Connected servers: {len(server_clients)}"
+        )
+
+        for name in server_clients:
+            print(f"  + {name}")
+
+        for name in failed_connections:
+            print(f"  - {name} (unavailable)")
+
+        # --------------------------------------------------
+        # DISCOVER TOOLS INDEPENDENTLY
+        # --------------------------------------------------
+
+        print("\nDiscovering MCP tools...")
+
+        tools, failed_discoveries = await discover_langchain_tools(
+            server_clients
+        )
+
+        if not tools:
+            raise RuntimeError(
+                "No MCP tools are available. "
+                "Check the connected servers."
+            )
+
+        print("\n===================================")
+        print("       DISCOVERED MCP TOOLS")
+        print("===================================")
 
         for tool in tools:
             print(f" - {tool.name}")
 
-        # Construct LangGraph agent.
+        print(f"\nTotal tools available: {len(tools)}")
+
+        if failed_discoveries:
+            print("\nServers with tool discovery failures:")
+
+            for name in failed_discoveries:
+                print(f" - {name}")
+
+        # --------------------------------------------------
+        # BUILD LANGGRAPH AGENT
+        # --------------------------------------------------
+
         agent = build_graph(model, tools)
 
         print("\nLangGraph agent initialized.")
@@ -77,7 +169,14 @@ async def main():
         print("       MCP AI AGENT READY")
         print("===================================")
 
+        print("\nConnected servers:")
+        print(", ".join(server_clients.keys()))
+
         print("\nType 'exit' to stop.\n")
+
+        # --------------------------------------------------
+        # INTERACTIVE CHAT LOOP
+        # --------------------------------------------------
 
         while True:
 
@@ -108,10 +207,22 @@ async def main():
 
                 print("\nAgent:")
 
-                if isinstance(final_message.content, str):
-                    print(final_message.content)
-                else:
-                    print(final_message.content)
+                content = final_message.content
+
+                if isinstance(content, str):
+                    print(content)
+
+                elif isinstance(content, list):
+                    for block in content:
+
+                        if (
+                            isinstance(block, dict)
+                            and block.get("type") == "text"
+                        ):
+                            print(block.get("text", ""))
+
+                        elif hasattr(block, "text"):
+                            print(block.text)
 
                 print("\n" + "-" * 50 + "\n")
 
@@ -121,6 +232,9 @@ async def main():
 
             except Exception as error:
                 print(f"\nAgent error: {error}")
+                print("You can try another request.")
+
+    print("\nAll MCP connections closed.")
 
 
 if __name__ == "__main__":
