@@ -27,31 +27,50 @@ def get_safe_path(file_path: str) -> Path:
 # Tool 1: LIST FILES
 
 @mcp.tool()
-def list_files(directory : str = ".") -> list[str]:
-  """
-  List files and directories inside the workspace.
 
-  Args:
-      directory: Relative directory path.
-  """
-  target = get_safe_path(directory)
+@mcp.tool()
+def list_files(directory: str = ".") -> dict:
+    """
+    List files and directories inside the workspace.
 
-  if not target.exists():
-    raise FileNotFoundError(f"Directory not found: {directory}")
+    Args:
+        directory: Relative directory path.
+    """
+    target = get_safe_path(directory)
 
-  if not target.is_dir():
-    raise NotADirectoryError(f"Not a directory: {directory}")
+    if not target.exists():
+        raise FileNotFoundError(
+            f"Directory not found: {directory}"
+        )
 
-  results = []
+    if not target.is_dir():
+        raise NotADirectoryError(
+            f"Not a directory: {directory}"
+        )
 
-  for item in sorted(target.iterdir()):
-    results.append({
-      "name" : item.name,
-      "type" : "directory" if item.is_dir() else "file",
-      "size_bytes": item.stat().st_size if item.is_file() else None,
-    })
+    files = []
 
-    return results
+    for item in sorted(target.iterdir()):
+
+        files.append({
+            "name": item.name,
+            "type": (
+                "directory" if item.is_dir()
+                else "file"
+            ),
+            "size_bytes": (
+                item.stat().st_size
+                if item.is_file()
+                else None
+            ),
+        })
+
+    return {
+        "directory": directory,
+        "total_items": len(files),
+        "files": files,
+    }
+
 
 
 

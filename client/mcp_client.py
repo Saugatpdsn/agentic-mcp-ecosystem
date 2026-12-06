@@ -29,7 +29,9 @@ def display_tools(tools):
     print("\n==========================================")
 
 
+
 async def invoke_tool(client, tool_name, arguments):
+
     print(f"\nCalling: {tool_name}")
 
     result = await client.call_tool(
@@ -38,15 +40,28 @@ async def invoke_tool(client, tool_name, arguments):
     )
 
     if result.is_error:
-        print("Tool execution failed.")
+        print("\nTOOL EXECUTION FAILED")
+
+        for block in result.content:
+            if hasattr(block, "text"):
+                print("Error:", block.text)
+
+        return False
+
+    print("\nTOOL EXECUTION SUCCESSFUL")
 
     for block in result.content:
-        if isinstance(block, TextContent):
+        if hasattr(block, "text"):
             print(block.text)
         else:
             print(block)
 
-    return result
+    if result.structured_content:
+        print("\nStructured result:")
+        print(result.structured_content)
+
+    return True
+
 
 
 async def main():
