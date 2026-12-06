@@ -1,0 +1,18 @@
+2026-12-07 00:59:52,566 | INFO | agent.ui | Initializing MCP runtime
+2026-12-07 00:59:54,141 | INFO | agent.ui | Initializing MCP runtime
+2026-12-07 00:59:54,400 | INFO | agent.ui | Connecting to filesystem MCP server
+2026-12-07 00:59:55,882 | INFO | agent.ui | Connecting to filesystem MCP server
+2026-12-07 00:59:58,556 | INFO | agent.ui | filesystem MCP connected
+2026-12-07 00:59:58,559 | INFO | agent.ui | Connecting to database MCP server
+2026-12-07 00:59:59,843 | INFO | agent.ui | filesystem MCP connected
+2026-12-07 00:59:59,844 | INFO | agent.ui | Connecting to database MCP server
+2026-12-07 01:00:02,847 | INFO | agent.ui | database MCP connected
+2026-12-07 01:00:02,947 | INFO | agent.ui | Agent initialized with 7 tools
+2026-12-07 01:00:03,962 | INFO | agent.ui | database MCP connected
+2026-12-07 01:00:04,047 | INFO | agent.ui | Agent initialized with 7 tools
+2026-12-07 01:00:15,437 | INFO | agent.ui | Initializing MCP runtime
+2026-12-07 01:00:17,471 | INFO | agent.ui | Connecting to filesystem MCP server
+2026-12-07 01:00:20,320 | INFO | agent.ui | filesystem MCP connected
+2026-12-07 01:00:20,321 | INFO | agent.ui | Connecting to database MCP server
+2026-12-07 01:00:22,921 | INFO | agent.ui | database MCP connected
+2026-12-07 01:00:23,121 | INFO | agent.ui | Agent initialized with 7 tools

@@ -1,6 +1,8 @@
-
 mcp[cli]>=2,<3
 python-dotenv
 langgraph
 langchain
 langchain-google-genai
+streamlit
+pandas
+pydantic
