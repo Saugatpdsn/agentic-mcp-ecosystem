@@ -1,5 +1,10 @@
 .venv/
 __pycache__/
-*.pyc
+*.py[cod]
 .env
-.pytest_cache/".env" 
+.streamlit/secrets.toml
+logs/
+*.log
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
