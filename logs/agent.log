@@ -16,3 +16,174 @@
 2026-12-07 01:00:20,321 | INFO | agent.ui | Connecting to database MCP server
 2026-12-07 01:00:22,921 | INFO | agent.ui | database MCP connected
 2026-12-07 01:00:23,121 | INFO | agent.ui | Agent initialized with 7 tools
+2026-12-07 12:36:31,373 | INFO | agent.ui | Initializing MCP runtime
+2026-12-07 12:36:32,263 | INFO | agent.ui | Initializing MCP runtime
+2026-12-07 12:36:32,411 | INFO | agent.ui | Connecting to filesystem MCP server
+2026-12-07 12:36:32,997 | INFO | agent.ui | Connecting to filesystem MCP server
+2026-12-07 12:36:33,672 | INFO | agent.ui | filesystem MCP connected
+2026-12-07 12:36:33,672 | INFO | agent.ui | Connecting to database MCP server
+2026-12-07 12:36:34,240 | INFO | agent.ui | filesystem MCP connected
+2026-12-07 12:36:34,240 | INFO | agent.ui | Connecting to database MCP server
+2026-12-07 12:36:35,092 | INFO | agent.ui | database MCP connected
+2026-12-07 12:36:35,116 | INFO | agent.ui | Agent initialized with 7 tools
+2026-12-07 12:36:35,536 | INFO | agent.ui | database MCP connected
+2026-12-07 12:36:35,591 | INFO | agent.ui | Agent initialized with 7 tools
+2026-12-07 12:38:23,956 | INFO | httpx | HTTP Request: POST https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent "HTTP/1.1 200 OK"
+2026-12-07 12:38:24,943 | INFO | httpx | HTTP Request: POST https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent "HTTP/1.1 200 OK"
+2026-12-07 12:38:51,514 | INFO | httpx | HTTP Request: POST https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent "HTTP/1.1 200 OK"
+2026-12-07 12:38:53,009 | INFO | httpx | HTTP Request: POST https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent "HTTP/1.1 200 OK"
+2026-12-07 12:39:34,565 | INFO | agent.ui | DIRECT_TOOL_EXECUTION | server=database | tool=list_tasks | duration_ms=5.5
+2026-12-07 12:44:04,851 | INFO | agent.ui | Initializing MCP runtime
+2026-12-07 12:44:07,983 | INFO | agent.ui | filesystem MCP server connected
+2026-12-07 12:44:09,492 | INFO | agent.ui | database MCP server connected
+2026-12-07 12:44:09,535 | INFO | agent.ui | Agent initialized with 7 tools
+2026-12-07 12:44:43,767 | INFO | httpx | HTTP Request: POST https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent "HTTP/1.1 200 OK"
+2026-12-07 12:44:44,691 | INFO | httpx | HTTP Request: POST https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent "HTTP/1.1 200 OK"
+2026-12-07 12:45:06,393 | INFO | agent.ui | Initializing MCP runtime
+2026-12-07 12:45:12,675 | INFO | agent.ui | filesystem MCP server connected
+2026-12-07 12:45:14,107 | INFO | agent.ui | database MCP server connected
+2026-12-07 12:45:14,155 | INFO | agent.ui | Agent initialized with 7 tools
+2026-12-07 12:47:15,473 | ERROR | agent.ui | Error while closing MCP connections
+  + Exception Group Traceback (most recent call last):
+  |   File "C:\Users\A C E R\AppData\Local\Programs\Python\Python313\Lib\site-packages\anyio\_backends\_asyncio.py", line 783, in __aexit__
+  |     raise BaseExceptionGroup(
+  |         "unhandled errors in a TaskGroup", self._exceptions
+  |     ) from None
+  | ExceptionGroup: unhandled errors in a TaskGroup (1 sub-exception)
+  +-+---------------- 1 ----------------
+    | Exception Group Traceback (most recent call last):
+    |   File "C:\Users\A C E R\AppData\Local\Programs\Python\Python313\Lib\site-packages\anyio\_backends\_asyncio.py", line 783, in __aexit__
+    |     raise BaseExceptionGroup(
+    |         "unhandled errors in a TaskGroup", self._exceptions
+    |     ) from None
+    | ExceptionGroup: unhandled errors in a TaskGroup (1 sub-exception)
+    +-+---------------- 1 ----------------
+      | Exception Group Traceback (most recent call last):
+      |   File "C:\Users\A C E R\AppData\Local\Programs\Python\Python313\Lib\site-packages\anyio\_backends\_asyncio.py", line 783, in __aexit__
+      |     raise BaseExceptionGroup(
+      |         "unhandled errors in a TaskGroup", self._exceptions
+      |     ) from None
+      | ExceptionGroup: unhandled errors in a TaskGroup (1 sub-exception)
+      +-+---------------- 1 ----------------
+        | Traceback (most recent call last):
+        |   File "C:\Users\A C E R\AppData\Local\Programs\Python\Python313\Lib\site-packages\mcp\client\stdio.py", line 205, in stdio_client
+        |     yield read_stream, write_stream
+        |   File "C:\Users\A C E R\AppData\Local\Programs\Python\Python313\Lib\contextlib.py", line 751, in __aexit__
+        |     cb_suppress = await cb(*exc_details)
+        |                   ^^^^^^^^^^^^^^^^^^^^^^
+        |   File "C:\Users\A C E R\AppData\Local\Programs\Python\Python313\Lib\site-packages\mcp\client\session.py", line 514, in __aexit__
+        |     result = await self._task_group.__aexit__(exc_type, exc_val, exc_tb)
+        |              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+        |   File "C:\Users\A C E R\AppData\Local\Programs\Python\Python313\Lib\site-packages\anyio\_backends\_asyncio.py", line 794, in __aexit__
+        |     return self.cancel_scope.__exit__(exc_type, exc_val, exc_tb)
+        |            ~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^
+        |   File "C:\Users\A C E R\AppData\Local\Programs\Python\Python313\Lib\site-packages\anyio\_backends\_asyncio.py", line 461, in __exit__
+        |     raise RuntimeError(
+        |     ...<2 lines>...
+        |     )
+        | RuntimeError: Attempted to exit cancel scope in a different task than it was entered in
+        +------------------------------------
+      | 
+      | During handling of the above exception, another exception occurred:
+      | 
+      | Traceback (most recent call last):
+      |   File "C:\Users\A C E R\AppData\Local\Programs\Python\Python313\Lib\contextlib.py", line 751, in __aexit__
+      |     cb_suppress = await cb(*exc_details)
+      |                   ^^^^^^^^^^^^^^^^^^^^^^
+      |   File "C:\Users\A C E R\AppData\Local\Programs\Python\Python313\Lib\site-packages\mcp\client\client.py", line 480, in __aexit__
+      |     await self._exit_stack.__aexit__(exc_type, exc_val, exc_tb)
+      |   File "C:\Users\A C E R\AppData\Local\Programs\Python\Python313\Lib\contextlib.py", line 768, in __aexit__
+      |     raise exc
+      |   File "C:\Users\A C E R\AppData\Local\Programs\Python\Python313\Lib\contextlib.py", line 751, in __aexit__
+      |     cb_suppress = await cb(*exc_details)
+      |                   ^^^^^^^^^^^^^^^^^^^^^^
+      |   File "C:\Users\A C E R\AppData\Local\Programs\Python\Python313\Lib\contextlib.py", line 235, in __aexit__
+      |     await self.gen.athrow(value)
+      |   File "C:\Users\A C E R\AppData\Local\Programs\Python\Python313\Lib\site-packages\mcp\client\stdio.py", line 201, in stdio_client
+      |     async with anyio.create_task_group() as tg:
+      |                ~~~~~~~~~~~~~~~~~~~~~~~^^
+      |   File "C:\Users\A C E R\AppData\Local\Programs\Python\Python313\Lib\site-packages\anyio\_backends\_asyncio.py", line 789, in __aexit__
+      |     if self.cancel_scope.__exit__(type(exc), exc, exc.__traceback__):
+      |        ~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+      |   File "C:\Users\A C E R\AppData\Local\Programs\Python\Python313\Lib\site-packages\anyio\_backends\_asyncio.py", line 461, in __exit__
+      |     raise RuntimeError(
+      |     ...<2 lines>...
+      |     )
+      | RuntimeError: Attempted to exit cancel scope in a different task than it was entered in
+    | 
+    | During handling of the above exception, another exception occurred:
+    | 
+    | Traceback (most recent call last):
+    |   File "C:\Users\A C E R\AppData\Local\Programs\Python\Python313\Lib\site-packages\mcp\client\stdio.py", line 205, in stdio_client
+    |     yield read_stream, write_stream
+    |   File "C:\Users\A C E R\AppData\Local\Programs\Python\Python313\Lib\contextlib.py", line 751, in __aexit__
+    |     cb_suppress = await cb(*exc_details)
+    |                   ^^^^^^^^^^^^^^^^^^^^^^
+    |   File "C:\Users\A C E R\AppData\Local\Programs\Python\Python313\Lib\site-packages\mcp\client\session.py", line 514, in __aexit__
+    |     result = await self._task_group.__aexit__(exc_type, exc_val, exc_tb)
+    |              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |   File "C:\Users\A C E R\AppData\Local\Programs\Python\Python313\Lib\site-packages\anyio\_backends\_asyncio.py", line 789, in __aexit__
+    |     if self.cancel_scope.__exit__(type(exc), exc, exc.__traceback__):
+    |        ~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |   File "C:\Users\A C E R\AppData\Local\Programs\Python\Python313\Lib\site-packages\anyio\_backends\_asyncio.py", line 461, in __exit__
+    |     raise RuntimeError(
+    |     ...<2 lines>...
+    |     )
+    | RuntimeError: Attempted to exit cancel scope in a different task than it was entered in
+
+During handling of the above exception, another exception occurred:
+
+Traceback (most recent call last):
+  File "C:\Users\A C E R\Desktop\agentic-mcp-ecosystem\agentic-mcp-ecosystem\app.py", line 514, in stop
+    future.result(timeout=15)
+    ~~~~~~~~~~~~~^^^^^^^^^^^^
+  File "C:\Users\A C E R\AppData\Local\Programs\Python\Python313\Lib\concurrent\futures\_base.py", line 456, in result
+    return self.__get_result()
+           ~~~~~~~~~~~~~~~~~^^
+  File "C:\Users\A C E R\AppData\Local\Programs\Python\Python313\Lib\concurrent\futures\_base.py", line 401, in __get_result
+    raise self._exception
+  File "C:\Users\A C E R\Desktop\agentic-mcp-ecosystem\agentic-mcp-ecosystem\app.py", line 500, in _close
+    await self.stack.aclose()
+  File "C:\Users\A C E R\AppData\Local\Programs\Python\Python313\Lib\contextlib.py", line 705, in aclose
+    await self.__aexit__(None, None, None)
+  File "C:\Users\A C E R\AppData\Local\Programs\Python\Python313\Lib\contextlib.py", line 768, in __aexit__
+    raise exc
+  File "C:\Users\A C E R\AppData\Local\Programs\Python\Python313\Lib\contextlib.py", line 751, in __aexit__
+    cb_suppress = await cb(*exc_details)
+                  ^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\A C E R\AppData\Local\Programs\Python\Python313\Lib\site-packages\mcp\client\client.py", line 480, in __aexit__
+    await self._exit_stack.__aexit__(exc_type, exc_val, exc_tb)
+  File "C:\Users\A C E R\AppData\Local\Programs\Python\Python313\Lib\contextlib.py", line 768, in __aexit__
+    raise exc
+  File "C:\Users\A C E R\AppData\Local\Programs\Python\Python313\Lib\contextlib.py", line 751, in __aexit__
+    cb_suppress = await cb(*exc_details)
+                  ^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\A C E R\AppData\Local\Programs\Python\Python313\Lib\contextlib.py", line 235, in __aexit__
+    await self.gen.athrow(value)
+  File "C:\Users\A C E R\AppData\Local\Programs\Python\Python313\Lib\site-packages\mcp\client\stdio.py", line 201, in stdio_client
+    async with anyio.create_task_group() as tg:
+               ~~~~~~~~~~~~~~~~~~~~~~~^^
+  File "C:\Users\A C E R\AppData\Local\Programs\Python\Python313\Lib\site-packages\anyio\_backends\_asyncio.py", line 789, in __aexit__
+    if self.cancel_scope.__exit__(type(exc), exc, exc.__traceback__):
+       ~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\A C E R\AppData\Local\Programs\Python\Python313\Lib\site-packages\anyio\_backends\_asyncio.py", line 461, in __exit__
+    raise RuntimeError(
+    ...<2 lines>...
+    )
+RuntimeError: Attempted to exit cancel scope in a different task than it was entered in
+2026-12-07 12:47:15,839 | INFO | agent.ui | Initializing MCP runtime
+2026-12-07 12:47:18,203 | INFO | agent.ui | filesystem MCP server connected
+2026-12-07 12:47:19,302 | INFO | agent.ui | database MCP server connected
+2026-12-07 12:47:19,344 | INFO | agent.ui | Agent initialized with 7 tools
+2026-12-07 12:49:29,270 | INFO | agent.ui | Initializing MCP runtime
+2026-12-07 12:49:33,372 | INFO | agent.ui | filesystem MCP server connected
+2026-12-07 12:49:34,735 | INFO | agent.ui | database MCP server connected
+2026-12-07 12:49:34,833 | INFO | agent.ui | Agent initialized with 7 tools
+2026-12-07 12:50:11,327 | INFO | agent.ui | Initializing MCP runtime
+2026-12-07 12:50:13,022 | INFO | agent.ui | filesystem MCP server connected
+2026-12-07 12:50:14,046 | INFO | agent.ui | database MCP server connected
+2026-12-07 12:50:14,063 | INFO | agent.ui | Agent initialized with 7 tools
+2026-12-07 12:50:31,521 | INFO | httpx | HTTP Request: POST https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent "HTTP/1.1 200 OK"
+2026-12-07 12:50:32,144 | INFO | httpx | HTTP Request: POST https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent "HTTP/1.1 200 OK"
+2026-12-07 12:50:50,357 | INFO | httpx | HTTP Request: POST https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent "HTTP/1.1 200 OK"
+2026-12-07 12:50:53,464 | INFO | httpx | HTTP Request: POST https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent "HTTP/1.1 200 OK"

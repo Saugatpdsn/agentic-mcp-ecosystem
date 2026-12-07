@@ -1,5 +1,6 @@
 
 import asyncio
+import hmac
 import logging
 import os
 import queue
@@ -16,11 +17,7 @@ from dotenv import load_dotenv
 from mcp import Client
 
 from langchain_google_genai import ChatGoogleGenerativeAI
-from langchain_core.messages import (
-    HumanMessage,
-    AIMessage,
-    ToolMessage,
-)
+from langchain_core.messages import HumanMessage, AIMessage, ToolMessage
 
 from agent.mcp_tools import (
     create_server_parameters,
@@ -35,18 +32,18 @@ from agent.graph import build_graph
 
 PROJECT_ROOT = Path(__file__).resolve().parent
 LOG_DIR = PROJECT_ROOT / "logs"
-LOG_DIR.mkdir(exist_ok=True)
+LOG_DIR.mkdir(parents=True, exist_ok=True)
 
 load_dotenv(PROJECT_ROOT / ".env")
+
+MODEL_NAME = os.getenv("GEMINI_MODEL", "gemini-2.5-flash")
+SERVER_NAMES = ("filesystem", "database")
 
 logging.basicConfig(
     level=logging.INFO,
     format="%(asctime)s | %(levelname)s | %(name)s | %(message)s",
     handlers=[
-        logging.FileHandler(
-            LOG_DIR / "agent.log",
-            encoding="utf-8",
-        ),
+        logging.FileHandler(LOG_DIR / "agent.log", encoding="utf-8"),
         logging.StreamHandler(),
     ],
     force=True,
@@ -54,12 +51,451 @@ logging.basicConfig(
 
 logger = logging.getLogger("agent.ui")
 
-SERVER_NAMES = ["filesystem", "database"]
 
-MODEL_NAME = os.getenv(
-    "GEMINI_MODEL",
-    "gemini-2.5-flash",
+# ============================================================
+# PAGE CONFIGURATION
+# ============================================================
+
+st.set_page_config(
+    page_title="MCP Workspace",
+    page_icon="M",
+    layout="wide",
+    initial_sidebar_state="expanded",
 )
+
+
+# ============================================================
+# AUTHENTICATION
+# ============================================================
+
+def authenticate():
+    expected_password = os.getenv("APP_PASSWORD")
+
+    if not expected_password:
+        return True
+
+    if st.session_state.get("authenticated"):
+        return True
+
+    st.title("MCP Workspace")
+    st.caption("Sign in to access the workspace.")
+
+    with st.form("login_form"):
+        password = st.text_input("Password", type="password")
+        submitted = st.form_submit_button("Sign in", type="primary")
+
+    if submitted:
+        if hmac.compare_digest(password, expected_password):
+            st.session_state.authenticated = True
+            st.rerun()
+        else:
+            st.error("Invalid password.")
+
+    return False
+
+
+# ============================================================
+# DESIGN
+# ============================================================
+
+st.markdown(
+    """
+    <style>
+    :root {
+        --page-bg: #0b1220;
+        --panel-bg: #111c2d;
+        --border: #25344a;
+        --text: #e5edf7;
+        --muted: #91a2b8;
+        --accent: #6ea8fe;
+        --success: #39b980;
+        --danger: #e16b72;
+    }
+
+    .stApp,
+    [data-testid="stAppViewContainer"] {
+        background: var(--page-bg);
+        color: var(--text);
+    }
+
+    [data-testid="stSidebar"] {
+        background: #0e1828;
+        border-right: 1px solid var(--border);
+    }
+
+    [data-testid="stHeader"] {
+        background: transparent;
+    }
+
+    .block-container {
+        max-width: 1500px;
+        padding-top: 2rem;
+        padding-bottom: 3rem;
+    }
+
+    h1, h2, h3 {
+        color: #f4f7fb;
+        letter-spacing: -0.025em;
+    }
+
+    h1 {
+        font-size: 2rem !important;
+        font-weight: 700 !important;
+    }
+
+    h2 {
+        font-size: 1.45rem !important;
+    }
+
+    [data-testid="stMetric"] {
+        background: var(--panel-bg);
+        border: 1px solid var(--border);
+        border-radius: 12px;
+        padding: 16px 18px;
+    }
+
+    [data-testid="stMetricLabel"] {
+        color: var(--muted);
+    }
+
+    [data-testid="stMetricValue"] {
+        color: #f4f7fb;
+    }
+
+    [data-testid="stVerticalBlockBorderWrapper"] {
+        border-color: var(--border) !important;
+        border-radius: 12px;
+    }
+
+    [data-testid="stChatMessage"] {
+        background: var(--panel-bg);
+        border: 1px solid var(--border);
+        border-radius: 12px;
+        padding: 14px;
+        margin-bottom: 12px;
+    }
+
+    .stButton > button,
+    .stFormSubmitButton > button {
+        border-radius: 8px;
+        min-height: 40px;
+        font-weight: 600;
+    }
+
+    .stTextInput input,
+    .stTextArea textarea {
+        border-radius: 8px;
+    }
+
+    .app-brand {
+        font-size: 1.12rem;
+        font-weight: 750;
+        color: #f4f7fb;
+    }
+
+    .app-subtitle,
+    .page-description,
+    .server-detail {
+        color: var(--muted);
+        font-size: 0.82rem;
+    }
+
+    .page-header {
+        padding: 4px 0 18px 0;
+        border-bottom: 1px solid var(--border);
+        margin-bottom: 24px;
+    }
+
+    .eyebrow {
+        color: var(--accent);
+        font-size: 0.7rem;
+        font-weight: 700;
+        letter-spacing: 0.13em;
+        text-transform: uppercase;
+        margin-bottom: 8px;
+    }
+
+    .status-dot {
+        display: inline-block;
+        width: 8px;
+        height: 8px;
+        border-radius: 50%;
+        margin-right: 7px;
+    }
+
+    .status-online {
+        background: var(--success);
+    }
+
+    .status-offline {
+        background: var(--danger);
+    }
+
+    .sidebar-footer {
+        color: var(--muted);
+        font-size: 0.74rem;
+        line-height: 1.6;
+    }
+
+    .empty-state {
+        padding: 28px;
+        text-align: center;
+        border: 1px dashed var(--border);
+        border-radius: 12px;
+        color: var(--muted);
+    }
+
+    hr {
+        border-color: var(--border) !important;
+    }
+
+    </style>
+    """,
+    unsafe_allow_html=True,
+)
+
+
+# ============================================================
+# SESSION STATE
+# ============================================================
+
+DEFAULT_STATE = {
+    "runtime": None,
+    "messages": [],
+    "agent_messages": [],
+    "tool_history": [],
+    "selected_page": "Overview",
+    "authenticated": False,
+}
+
+for key, value in DEFAULT_STATE.items():
+    if key not in st.session_state:
+        st.session_state[key] = value
+
+
+if not authenticate():
+    st.stop()
+
+
+# ============================================================
+# RESPONSE FORMATTING
+# ============================================================
+
+def extract_text(content):
+    """
+    Convert MCP results into readable text.
+    Avoid displaying raw JSON in normal application screens.
+    """
+
+    if content is None:
+        return ""
+
+    if isinstance(content, str):
+        return content
+
+    if isinstance(content, (int, float, bool)):
+        return str(content)
+
+    if isinstance(content, list):
+        return "\n".join(
+            extract_text(item)
+            for item in content
+            if item is not None
+        )
+
+    if isinstance(content, dict):
+
+        # Prefer meaningful response fields.
+        preferred_fields = (
+            "message",
+            "text",
+            "result",
+            "content",
+            "description",
+        )
+
+        for key in preferred_fields:
+            if key in content:
+                return extract_text(content[key])
+
+        # Format remaining dictionary fields as readable text.
+        lines = []
+
+        for key, value in content.items():
+            if value is None:
+                continue
+
+            label = key.replace("_", " ").title()
+
+            if isinstance(value, (dict, list)):
+                formatted_value = extract_text(value)
+                lines.append(f"{label}:\n{formatted_value}")
+            else:
+                lines.append(f"{label}: {value}")
+
+        return "\n".join(lines)
+
+    if hasattr(content, "text"):
+        return content.text
+
+    return str(content)
+
+
+def get_task_records(data):
+
+    if isinstance(data, list):
+        if all(isinstance(item, dict) for item in data):
+            return data
+        return None
+
+    if isinstance(data, dict):
+
+        for key in ("tasks", "items", "data", "results", "records"):
+
+            value = data.get(key)
+
+            if isinstance(value, list) and all(
+                isinstance(item, dict) for item in value
+            ):
+                return value
+
+        if any(key in data for key in ("task_id", "id", "title")):
+            return [data]
+
+    return None
+
+
+def display_result(result):
+    """Display a normal operation result as readable text."""
+
+    text = extract_text(result)
+
+    if text:
+        st.markdown(text)
+    else:
+        st.caption("Operation completed.")
+
+
+def get_server_for_tool(tool_name):
+
+    runtime = st.session_state.runtime
+
+    for tool in runtime.tools:
+
+        if tool.name == tool_name:
+
+            description = (tool.description or "").lower()
+
+            if "filesystem" in description:
+                return "filesystem"
+
+            if "database" in description:
+                return "database"
+
+    return "unknown"
+
+
+# ============================================================
+# ACTIVITY LOGGING
+# ============================================================
+
+def record_activity(activity):
+
+    activity["timestamp"] = datetime.now().astimezone().strftime(
+        "%Y-%m-%d %H:%M:%S"
+    )
+
+    st.session_state.tool_history.append(activity.copy())
+
+
+def call_direct_tool(server_name, tool_name, arguments):
+
+    started = time.perf_counter()
+
+    activity = {
+        "name": tool_name,
+        "server": server_name,
+        "arguments": arguments,
+        "status": "Running",
+        "result": "",
+        "duration_ms": None,
+    }
+
+    try:
+
+        result = st.session_state.runtime.call_tool(
+            server_name,
+            tool_name,
+            arguments,
+        )
+
+        activity.update({
+            "status": "Completed",
+            "result": extract_text(result),
+        })
+
+        return result
+
+    except Exception as error:
+
+        activity.update({
+            "status": "Error",
+            "result": str(error),
+        })
+
+        raise
+
+    finally:
+
+        activity["duration_ms"] = round(
+            (time.perf_counter() - started) * 1000,
+            2,
+        )
+
+        record_activity(activity)
+
+
+def render_execution_details(activities):
+
+    if not activities:
+        return
+
+    with st.expander("Execution details", expanded=False):
+
+        for activity in activities:
+
+            status = activity.get("status", "Unknown")
+
+            icon = (
+                "✓" if status == "Completed"
+                else "!" if status == "Error"
+                else "…"
+            )
+
+            st.markdown(
+                f"**{icon} {activity.get('name', 'Unknown')}** "
+                f"· `{activity.get('server', 'Unknown')}`"
+            )
+
+            if activity.get("arguments"):
+                st.caption("Arguments")
+                st.markdown(
+                    "\n".join(
+                        f"- **{key}:** {extract_text(value)}"
+                        for key, value in activity["arguments"].items()
+                    )
+                )
+
+            if activity.get("duration_ms") is not None:
+                st.caption(
+                    f"Execution time: {activity['duration_ms']} ms"
+                )
+
+            if activity.get("result"):
+                st.markdown("**Result**")
+                st.text(activity["result"])
+
+            st.divider()
 
 
 # ============================================================
@@ -67,11 +503,6 @@ MODEL_NAME = os.getenv(
 # ============================================================
 
 class MCPAgentRuntime:
-    """
-    Keeps MCP connections alive on a dedicated asyncio loop.
-
-    Streamlit reruns do not recreate the MCP connections.
-    """
 
     def __init__(self):
 
@@ -80,7 +511,7 @@ class MCPAgentRuntime:
         self.thread = threading.Thread(
             target=self._run_loop,
             daemon=True,
-            name="mcp-async-runtime",
+            name="mcp-runtime",
         )
 
         self.stack = None
@@ -88,9 +519,9 @@ class MCPAgentRuntime:
         self.server_status = {}
         self.tools = []
         self.agent = None
-
         self.failed_servers = []
         self.failed_discoveries = []
+        self.closed = False
 
         self.thread.start()
 
@@ -117,27 +548,16 @@ class MCPAgentRuntime:
 
         logger.info("Initializing MCP runtime")
 
-        api_key = os.getenv("GOOGLE_API_KEY")
-
-        if not api_key:
+        if not os.getenv("GOOGLE_API_KEY"):
             raise ValueError(
-                "GOOGLE_API_KEY is missing. "
-                "Check your .env file."
+                "GOOGLE_API_KEY is missing. Check your .env file."
             )
-
-        # ----------------------------------------------------
-        # GEMINI
-        # ----------------------------------------------------
 
         model = ChatGoogleGenerativeAI(
             model=MODEL_NAME,
             timeout=120,
             max_retries=3,
         )
-
-        # ----------------------------------------------------
-        # MCP CONNECTIONS
-        # ----------------------------------------------------
 
         self.stack = AsyncExitStack()
         await self.stack.__aenter__()
@@ -146,14 +566,7 @@ class MCPAgentRuntime:
 
             try:
 
-                logger.info(
-                    "Connecting to %s MCP server",
-                    server_name,
-                )
-
-                params = create_server_parameters(
-                    server_name
-                )
+                params = create_server_parameters(server_name)
 
                 client = await self.stack.enter_async_context(
                     Client(params)
@@ -163,7 +576,7 @@ class MCPAgentRuntime:
                 self.server_status[server_name] = "Connected"
 
                 logger.info(
-                    "%s MCP connected",
+                    "%s MCP server connected",
                     server_name,
                 )
 
@@ -173,18 +586,13 @@ class MCPAgentRuntime:
                 self.failed_servers.append(server_name)
 
                 logger.exception(
-                    "Could not connect to %s",
+                    "Could not connect to %s: %s",
                     server_name,
+                    error,
                 )
 
         if not self.server_clients:
-            raise RuntimeError(
-                "No MCP servers could be connected."
-            )
-
-        # ----------------------------------------------------
-        # TOOL DISCOVERY
-        # ----------------------------------------------------
+            raise RuntimeError("No MCP servers could be connected.")
 
         self.tools, self.failed_discoveries = (
             await discover_langchain_tools(
@@ -193,13 +601,7 @@ class MCPAgentRuntime:
         )
 
         if not self.tools:
-            raise RuntimeError(
-                "No MCP tools were discovered."
-            )
-
-        # ----------------------------------------------------
-        # LANGGRAPH
-        # ----------------------------------------------------
+            raise RuntimeError("No MCP tools were discovered.")
 
         self.agent = build_graph(
             model,
@@ -207,18 +609,14 @@ class MCPAgentRuntime:
         )
 
         logger.info(
-            "Agent initialized with %s tools",
+            "Agent initialized with %d tools",
             len(self.tools),
         )
-
-    # --------------------------------------------------------
-    # STREAM GRAPH UPDATES
-    # --------------------------------------------------------
 
     def stream_updates(self, messages):
 
         event_queue = queue.Queue()
-        finished = object()
+        sentinel = object()
 
         async def produce():
 
@@ -226,27 +624,19 @@ class MCPAgentRuntime:
 
                 async for update in self.agent.astream(
                     {"messages": messages},
-                    config={
-                        "recursion_limit": 20,
-                    },
+                    config={"recursion_limit": 20},
                     stream_mode="updates",
                 ):
 
-                    event_queue.put(
-                        ("update", update)
-                    )
+                    event_queue.put(("update", update))
 
             except Exception as error:
 
-                event_queue.put(
-                    ("error", error)
-                )
+                event_queue.put(("error", error))
 
             finally:
 
-                event_queue.put(
-                    ("finished", finished)
-                )
+                event_queue.put(("finished", sentinel))
 
         future = asyncio.run_coroutine_threadsafe(
             produce(),
@@ -268,10 +658,6 @@ class MCPAgentRuntime:
 
         future.result()
 
-    # --------------------------------------------------------
-    # DIRECT MCP TOOL EXECUTION
-    # --------------------------------------------------------
-
     async def _call_tool(
         self,
         server_name,
@@ -279,9 +665,7 @@ class MCPAgentRuntime:
         arguments,
     ):
 
-        client = self.server_clients.get(
-            server_name
-        )
+        client = self.server_clients.get(server_name)
 
         if client is None:
             raise RuntimeError(
@@ -300,8 +684,6 @@ class MCPAgentRuntime:
         arguments=None,
     ):
 
-        started = time.perf_counter()
-
         future = asyncio.run_coroutine_threadsafe(
             self._call_tool(
                 server_name,
@@ -312,18 +694,6 @@ class MCPAgentRuntime:
         )
 
         result = future.result(timeout=60)
-
-        duration = round(
-            (time.perf_counter() - started) * 1000,
-            2,
-        )
-
-        logger.info(
-            "DIRECT_TOOL_EXECUTION | server=%s | tool=%s | duration_ms=%s",
-            server_name,
-            tool_name,
-            duration,
-        )
 
         if result.is_error:
 
@@ -346,28 +716,34 @@ class MCPAgentRuntime:
             for item in result.content
         ]
 
-    # --------------------------------------------------------
-    # SHUTDOWN
-    # --------------------------------------------------------
+    async def _close(self):
+
+        if self.stack is not None:
+            await self.stack.aclose()
 
     def stop(self):
 
+        if self.closed:
+            return
+
+        self.closed = True
+
         if self.loop.is_running():
 
-            if self.stack is not None:
+            try:
 
                 future = asyncio.run_coroutine_threadsafe(
-                    self.stack.aclose(),
+                    self._close(),
                     self.loop,
                 )
 
-                try:
-                    future.result(timeout=15)
+                future.result(timeout=15)
 
-                except Exception:
-                    logger.exception(
-                        "Could not close MCP connections"
-                    )
+            except Exception:
+
+                logger.exception(
+                    "Error while closing MCP connections"
+                )
 
             self.loop.call_soon_threadsafe(
                 self.loop.stop
@@ -376,415 +752,17 @@ class MCPAgentRuntime:
         if self.thread.is_alive():
             self.thread.join(timeout=5)
 
-
-# ============================================================
-# HELPER FUNCTIONS
-# ============================================================
-
-def extract_text(content):
-
-    if isinstance(content, str):
-        return content
-
-    if isinstance(content, list):
-
-        parts = []
-
-        for block in content:
-
-            if isinstance(block, dict):
-
-                if block.get("type") == "text":
-                    parts.append(
-                        block.get("text", "")
-                    )
-
-            elif hasattr(block, "text"):
-                parts.append(block.text)
-
-            else:
-                parts.append(str(block))
-
-        return "\n".join(parts)
-
-    if content is None:
-        return ""
-
-    return str(content)
-
-
-def get_task_records(data):
-    """
-    Convert common MCP task response formats into table rows.
-    Unknown formats are displayed as JSON instead.
-    """
-
-    if isinstance(data, list):
-
-        if all(isinstance(item, dict) for item in data):
-            return data
-
-        return None
-
-    if isinstance(data, dict):
-
-        for key in (
-            "tasks",
-            "items",
-            "data",
-            "results",
-            "records",
-        ):
-
-            value = data.get(key)
-
-            if isinstance(value, list):
-
-                if all(
-                    isinstance(item, dict)
-                    for item in value
-                ):
-                    return value
-
-        if any(
-            key in data
-            for key in (
-                "task_id",
-                "id",
-                "title",
-            )
-        ):
-            return [data]
-
-    return None
-
-
-def get_server_for_tool(tool_name):
-
-    for tool in st.session_state.runtime.tools:
-
-        if tool.name == tool_name:
-
-            description = tool.description.lower()
-
-            if "filesystem" in description:
-                return "filesystem"
-
-            if "database" in description:
-                return "database"
-
-    return "unknown"
-
-
-def add_activity(activity):
-
-    activity["timestamp"] = datetime.now().strftime(
-        "%Y-%m-%d %H:%M:%S"
-    )
-
-    st.session_state.tool_history.append(
-        activity
-    )
-
-
-def render_tool_activities(activities):
-
-    for activity in activities:
-
-        if activity["type"] == "call":
-
-            st.markdown(
-                f"**Tool:** `{activity['name']}`"
-            )
-
-            st.caption(
-                f"Server: {activity.get('server', 'Unknown')}"
-            )
-
-            if activity.get("arguments"):
-                st.json(activity["arguments"])
-
-        elif activity["type"] == "result":
-
-            if activity["status"] == "Completed":
-                st.success(
-                    f"{activity['name']} completed"
-                )
-            else:
-                st.error(
-                    f"{activity['name']} failed"
-                )
-
-            if activity.get("duration_ms") is not None:
-
-                st.caption(
-                    f"Execution time: "
-                    f"{activity['duration_ms']} ms"
-                )
-
-            st.code(
-                activity.get("result", ""),
-                language="text",
-            )
-
-
-def call_direct_tool(
-    server_name,
-    tool_name,
-    arguments,
-):
-
-    started = time.perf_counter()
-
-    activity = {
-        "type": "call",
-        "name": tool_name,
-        "server": server_name,
-        "arguments": arguments,
-        "status": "Running",
-    }
-
-    add_activity(activity)
-
-    try:
-
-        result = st.session_state.runtime.call_tool(
-            server_name,
-            tool_name,
-            arguments,
-        )
-
-        duration = round(
-            (time.perf_counter() - started) * 1000,
-            2,
-        )
-
-        activity.update({
-            "type": "result",
-            "status": "Completed",
-            "result": extract_text(result),
-            "duration_ms": duration,
-        })
-
-        add_activity(activity)
-
-        return result
-
-    except Exception as error:
-
-        duration = round(
-            (time.perf_counter() - started) * 1000,
-            2,
-        )
-
-        activity.update({
-            "type": "result",
-            "status": "Error",
-            "result": str(error),
-            "duration_ms": duration,
-        })
-
-        add_activity(activity)
-
-        raise
+        if not self.loop.is_running() and not self.loop.is_closed():
+            self.loop.close()
 
 
 # ============================================================
-# PAGE CONFIGURATION
-# ============================================================
-
-st.set_page_config(
-    page_title="Agentic MCP Ecosystem",
-    page_icon="🤖",
-    layout="wide",
-    initial_sidebar_state="expanded",
-)
-
-
-# ============================================================
-# CUSTOM DESIGN
-# ============================================================
-
-st.markdown(
-    """
-    <style>
-
-    /* Main layout */
-
-    .block-container {
-        max-width: 1450px;
-        padding-top: 1.6rem;
-        padding-bottom: 3rem;
-    }
-
-    /* Background */
-
-    [data-testid="stAppViewContainer"] {
-        background: #0b1020;
-    }
-
-    [data-testid="stSidebar"] {
-        background: #101729;
-        border-right: 1px solid #263248;
-    }
-
-    /* Hero */
-
-    .hero {
-        padding: 28px 30px;
-        border-radius: 18px;
-        background: linear-gradient(
-            120deg,
-            #172554 0%,
-            #1e293b 55%,
-            #111827 100%
-        );
-        border: 1px solid #334155;
-        margin-bottom: 24px;
-    }
-
-    .hero h1 {
-        font-size: 32px;
-        font-weight: 750;
-        margin-bottom: 8px;
-        color: #f8fafc;
-    }
-
-    .hero p {
-        color: #cbd5e1;
-        font-size: 15px;
-        margin-bottom: 0;
-    }
-
-    .eyebrow {
-        color: #93c5fd;
-        font-size: 12px;
-        font-weight: 700;
-        letter-spacing: 2px;
-        text-transform: uppercase;
-        margin-bottom: 8px;
-    }
-
-    /* Metric cards */
-
-    [data-testid="stMetric"] {
-        background: #111c30;
-        border: 1px solid #26364d;
-        padding: 17px;
-        border-radius: 14px;
-    }
-
-    [data-testid="stMetricLabel"] {
-        color: #94a3b8;
-    }
-
-    [data-testid="stMetricValue"] {
-        color: #f8fafc;
-    }
-
-    /* Buttons */
-
-    .stButton > button {
-        border-radius: 9px;
-        font-weight: 600;
-        min-height: 40px;
-        transition: all 0.2s ease;
-    }
-
-    /* Inputs */
-
-    .stTextInput input,
-    .stTextArea textarea {
-        border-radius: 9px;
-    }
-
-    /* Section headings */
-
-    .section-label {
-        color: #94a3b8;
-        font-size: 12px;
-        font-weight: 700;
-        letter-spacing: 1.5px;
-        text-transform: uppercase;
-        margin-bottom: 8px;
-    }
-
-    .info-card {
-        padding: 18px;
-        border: 1px solid #26364d;
-        background: #111c30;
-        border-radius: 13px;
-        min-height: 110px;
-    }
-
-    .info-card h3 {
-        margin: 0 0 7px 0;
-        font-size: 17px;
-    }
-
-    .info-card p {
-        color: #94a3b8;
-        font-size: 13px;
-        margin: 0;
-    }
-
-    /* Chat */
-
-    [data-testid="stChatMessage"] {
-        border: 1px solid #26364d;
-        border-radius: 13px;
-        padding: 13px;
-        margin-bottom: 12px;
-    }
-
-    /* Dividers */
-
-    hr {
-        border-color: #26364d !important;
-    }
-
-    /* Footer */
-
-    .footer {
-        color: #64748b;
-        font-size: 12px;
-        text-align: center;
-        padding: 20px 0;
-    }
-
-    </style>
-    """,
-    unsafe_allow_html=True,
-)
-
-
-# ============================================================
-# SESSION STATE
-# ============================================================
-
-DEFAULT_STATE = {
-    "runtime": None,
-    "messages": [],
-    "agent_messages": [],
-    "tool_history": [],
-    "selected_page": "Overview",
-}
-
-for key, value in DEFAULT_STATE.items():
-
-    if key not in st.session_state:
-        st.session_state[key] = value
-
-
-# ============================================================
-# RUNTIME INITIALIZATION
+# INITIALIZE RUNTIME
 # ============================================================
 
 if st.session_state.runtime is None:
 
-    with st.spinner(
-        "Connecting Gemini and initializing MCP servers..."
-    ):
+    with st.spinner("Initializing AI agent and MCP servers..."):
 
         try:
 
@@ -792,12 +770,14 @@ if st.session_state.runtime is None:
 
         except Exception as error:
 
-            logger.exception(
-                "Runtime initialization failed"
-            )
+            logger.exception("Runtime initialization failed")
 
             st.error(
-                f"Could not initialize the agent: {error}"
+                f"Application initialization failed: {error}"
+            )
+
+            st.info(
+                "Check your API key, Python environment, and MCP server logs."
             )
 
             st.stop()
@@ -807,28 +787,34 @@ runtime = st.session_state.runtime
 
 
 # ============================================================
-# SIDEBAR NAVIGATION
+# PAGE HEADER HELPER
+# ============================================================
+
+def page_header(title, description):
+
+    st.markdown(
+        f"""
+        <div class="page-header">
+            <div class="eyebrow">MCP WORKSPACE</div>
+            <h1>{title}</h1>
+            <div class="page-description">{description}</div>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+
+
+# ============================================================
+# SIDEBAR
 # ============================================================
 
 with st.sidebar:
 
     st.markdown(
         """
-        <div style="padding: 12px 0 20px 0;">
-            <div style="font-size: 27px;">🤖</div>
-            <div style="
-                font-size: 19px;
-                font-weight: 750;
-                color: #f8fafc;
-            ">
-                MCP Ecosystem
-            </div>
-            <div style="
-                font-size: 12px;
-                color: #94a3b8;
-            ">
-                Agentic AI Workspace
-            </div>
+        <div style="padding: 8px 0 20px 0;">
+            <div class="app-brand">MCP Workspace</div>
+            <div class="app-subtitle">Agentic AI Platform</div>
         </div>
         """,
         unsafe_allow_html=True,
@@ -837,24 +823,20 @@ with st.sidebar:
     st.divider()
 
     page = st.radio(
-        "NAVIGATION",
+        "WORKSPACE",
         [
             "Overview",
-            "AI Chat",
-            "Filesystem",
-            "Database",
-            "Activity Logs",
+            "AI Assistant",
+            "Files",
+            "Tasks",
+            "Activity",
         ],
-        label_visibility="visible",
         key="selected_page",
     )
 
     st.divider()
 
-    st.markdown(
-        '<div class="section-label">MCP CONNECTIONS</div>',
-        unsafe_allow_html=True,
-    )
+    st.markdown("**SERVER STATUS**")
 
     for server_name in SERVER_NAMES:
 
@@ -863,37 +845,38 @@ with st.sidebar:
             "Unavailable",
         )
 
-        if status == "Connected":
+        dot_class = (
+            "status-online"
+            if status == "Connected"
+            else "status-offline"
+        )
 
-            st.markdown(
-                f"🟢 **{server_name.title()}**"
-            )
-
-        else:
-
-            st.markdown(
-                f"🔴 **{server_name.title()}**"
-            )
+        st.markdown(
+            f"""
+            <div style="padding: 7px 0;">
+                <span class="status-dot {dot_class}"></span>
+                <strong>{server_name.title()}</strong>
+                <div class="server-detail" style="padding-left: 16px;">
+                    {status}
+                </div>
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
 
     st.divider()
 
-    st.markdown(
-        '<div class="section-label">REGISTERED TOOLS</div>',
-        unsafe_allow_html=True,
-    )
+    st.markdown("**REGISTERED TOOLS**")
 
     for tool in runtime.tools:
+        st.caption(f"`{tool.name}`")
 
-        st.caption(f"⚙️ {tool.name}")
-
-    st.caption(
-        f"{len(runtime.tools)} tools registered"
-    )
+    st.caption(f"{len(runtime.tools)} tools available")
 
     st.divider()
 
     if st.button(
-        "🔄 Reconnect Servers",
+        "Reconnect MCP servers",
         use_container_width=True,
     ):
 
@@ -903,11 +886,12 @@ with st.sidebar:
             old_runtime.stop()
 
         st.session_state.runtime = None
+        st.session_state.agent_messages = []
 
         st.rerun()
 
     if st.button(
-        "🧹 Clear Chat History",
+        "Clear conversation",
         use_container_width=True,
     ):
 
@@ -916,91 +900,74 @@ with st.sidebar:
 
         st.rerun()
 
+    st.divider()
 
-# ============================================================
-# HEADER
-# ============================================================
-
-st.markdown(
-    """
-    <div class="hero">
-
-        <div class="eyebrow">
-            MULTI-SERVER AI PLATFORM
+    st.markdown(
+        """
+        <div class="sidebar-footer">
+            Gemini · LangGraph · LangChain<br>
+            Model Context Protocol
         </div>
-
-        <h1>Agentic MCP Ecosystem</h1>
-
-        <p>
-            Your intelligent workspace for AI-powered
-            file operations, database management,
-            and agentic workflows.
-        </p>
-
-    </div>
-    """,
-    unsafe_allow_html=True,
-)
+        """,
+        unsafe_allow_html=True,
+    )
 
 
 # ============================================================
-# GLOBAL METRICS
-# ============================================================
-
-connected_count = sum(
-    status == "Connected"
-    for status in runtime.server_status.values()
-)
-
-col1, col2, col3, col4 = st.columns(4)
-
-with col1:
-    st.metric(
-        "MCP Servers",
-        f"{connected_count}/2",
-        "Filesystem + Database",
-    )
-
-with col2:
-    st.metric(
-        "Available Tools",
-        len(runtime.tools),
-        "Dynamically discovered",
-    )
-
-with col3:
-    st.metric(
-        "Chat Messages",
-        len(st.session_state.messages),
-    )
-
-with col4:
-    st.metric(
-        "Tool Events",
-        len(st.session_state.tool_history),
-    )
-
-
-st.write("")
-
-
-# ============================================================
-# OVERVIEW PAGE
+# OVERVIEW
 # ============================================================
 
 if page == "Overview":
 
-    st.subheader("Platform Overview")
-
-    st.caption(
-        "Monitor your AI agent and MCP infrastructure."
+    page_header(
+        "Overview",
+        "Monitor your agent, connected MCP services, and available capabilities.",
     )
 
-    left, right = st.columns([1.1, 1])
+    connected_count = sum(
+        value == "Connected"
+        for value in runtime.server_status.values()
+    )
+
+    successful = sum(
+        item.get("status") == "Completed"
+        for item in st.session_state.tool_history
+    )
+
+    failed = sum(
+        item.get("status") == "Error"
+        for item in st.session_state.tool_history
+    )
+
+    columns = st.columns(4)
+
+    columns[0].metric(
+        "Connected servers",
+        f"{connected_count}/{len(SERVER_NAMES)}",
+    )
+
+    columns[1].metric(
+        "Available tools",
+        len(runtime.tools),
+    )
+
+    columns[2].metric(
+        "Successful operations",
+        successful,
+    )
+
+    columns[3].metric(
+        "Failed operations",
+        failed,
+    )
+
+    st.write("")
+
+    left, right = st.columns([1.15, 0.85], gap="large")
 
     with left:
 
-        st.markdown("### MCP Server Health")
+        st.subheader("Connected services")
 
         for server_name in SERVER_NAMES:
 
@@ -1011,9 +978,7 @@ if page == "Overview":
 
             with st.container(border=True):
 
-                col_a, col_b = st.columns(
-                    [3, 1]
-                )
+                col_a, col_b = st.columns([3, 1])
 
                 with col_a:
 
@@ -1022,9 +987,9 @@ if page == "Overview":
                     )
 
                     st.caption(
-                        "Filesystem operations"
+                        "Workspace file operations"
                         if server_name == "filesystem"
-                        else "SQLite database operations"
+                        else "SQLite task management"
                     )
 
                 with col_b:
@@ -1036,184 +1001,124 @@ if page == "Overview":
 
     with right:
 
-        st.markdown("### Agent Configuration")
+        st.subheader("Agent configuration")
 
         with st.container(border=True):
 
-            st.markdown(
-                f"**Model:** `{MODEL_NAME}`"
-            )
+            st.markdown("**Model**")
+            st.code(MODEL_NAME)
 
-            st.markdown(
-                "**Framework:** LangGraph"
-            )
+            st.markdown("**Orchestration**")
+            st.write("LangGraph")
 
-            st.markdown(
-                "**Tool Integration:** LangChain"
-            )
+            st.markdown("**Tool integration**")
+            st.write("LangChain Structured Tools")
 
-            st.markdown(
-                "**Protocol:** Model Context Protocol"
-            )
-
-            st.markdown(
-                "**Frontend:** Streamlit"
-            )
+            st.markdown("**Protocol**")
+            st.write("Model Context Protocol")
 
     st.write("")
 
-    st.markdown("### Available Capabilities")
+    st.subheader("Available capabilities")
 
-    capability1, capability2, capability3 = st.columns(3)
+    capability_columns = st.columns(3)
 
-    with capability1:
+    capabilities = [
+        (
+            "Filesystem",
+            "Browse, read, and write files within the authorized workspace.",
+        ),
+        (
+            "Database",
+            "Create, retrieve, update, and delete task records.",
+        ),
+        (
+            "Agent workflows",
+            "Let the AI agent select and combine tools to complete requests.",
+        ),
+    ]
 
-        st.markdown(
-            """
-            <div class="info-card">
-                <h3>📁 Filesystem</h3>
-                <p>
-                    Browse, read, and write files
-                    in the authorized workspace.
-                </p>
-            </div>
-            """,
-            unsafe_allow_html=True,
-        )
+    for column, (title, description) in zip(
+        capability_columns,
+        capabilities,
+    ):
 
-    with capability2:
-
-        st.markdown(
-            """
-            <div class="info-card">
-                <h3>🗄️ Database</h3>
-                <p>
-                    Create, retrieve, update,
-                    and delete SQLite tasks.
-                </p>
-            </div>
-            """,
-            unsafe_allow_html=True,
-        )
-
-    with capability3:
-
-        st.markdown(
-            """
-            <div class="info-card">
-                <h3>🧠 Agentic AI</h3>
-                <p>
-                    Reason across tools and execute
-                    multi-step workflows.
-                </p>
-            </div>
-            """,
-            unsafe_allow_html=True,
-        )
-
-    st.write("")
-
-    st.markdown("### Registered MCP Tools")
-
-    tool_columns = st.columns(2)
-
-    for index, tool in enumerate(runtime.tools):
-
-        with tool_columns[index % 2]:
+        with column:
 
             with st.container(border=True):
 
-                st.markdown(
-                    f"**⚙️ {tool.name}**"
-                )
-
-                st.caption(
-                    tool.description
-                )
+                st.markdown(f"**{title}**")
+                st.caption(description)
 
     st.write("")
 
-    if st.button(
-        "Open AI Assistant →",
-        type="primary",
-    ):
+    st.subheader("Registered tools")
 
-        st.session_state.selected_page = "AI Chat"
-        st.rerun()
+    tool_rows = [
+        {
+            "Tool": tool.name,
+            "Description": tool.description or "",
+        }
+        for tool in runtime.tools
+    ]
 
-
-# ============================================================
-# AI CHAT PAGE
-# ============================================================
-
-elif page == "AI Chat":
-
-    st.subheader("💬 AI Assistant")
-
-    st.caption(
-        "Talk to your agent and let it use your MCP tools."
+    st.dataframe(
+        pd.DataFrame(tool_rows),
+        use_container_width=True,
+        hide_index=True,
     )
 
-    # --------------------------------------------------------
-    # EXAMPLE PROMPTS
-    # --------------------------------------------------------
 
-    with st.expander(
-        "💡 Example prompts",
-        expanded=not st.session_state.messages,
-    ):
+# ============================================================
+# AI ASSISTANT
+# ============================================================
+
+elif page == "AI Assistant":
+
+    page_header(
+        "AI Assistant",
+        "Interact with your agent and execute operations through connected MCP servers.",
+    )
+
+    if not st.session_state.messages:
+
+        st.markdown("#### Start a conversation")
+
+        st.caption(
+            "Choose an example or write your own request."
+        )
 
         examples = [
             "List all files in my workspace.",
-            "Read sample.txt and summarize it.",
+            "Read sample.txt and summarize its contents.",
             "Show all my tasks from the database.",
             "Create a task to review sample.txt.",
-            "Read sample.txt and create a task using its contents.",
         ]
 
-        for example in examples:
+        example_columns = st.columns(2)
 
-            if st.button(
-                example,
-                key=f"example_{example}",
-                use_container_width=True,
-            ):
+        for index, example in enumerate(examples):
 
-                st.session_state.pending_prompt = example
-                st.rerun()
+            with example_columns[index % 2]:
 
-    # --------------------------------------------------------
-    # CHAT HISTORY
-    # --------------------------------------------------------
+                if st.button(
+                    example,
+                    key=f"example_{index}",
+                    use_container_width=True,
+                ):
+
+                    st.session_state.pending_prompt = example
+                    st.rerun()
 
     for message in st.session_state.messages:
 
-        with st.chat_message(
-            message["role"]
-        ):
+        with st.chat_message(message["role"]):
 
-            st.markdown(
-                message["content"]
+            st.markdown(message["content"])
+
+            render_execution_details(
+                message.get("activities", [])
             )
-
-            activities = message.get(
-                "activities",
-                [],
-            )
-
-            if activities:
-
-                with st.expander(
-                    "🔧 Execution details"
-                ):
-
-                    render_tool_activities(
-                        activities
-                    )
-
-    # --------------------------------------------------------
-    # CHAT INPUT
-    # --------------------------------------------------------
 
     pending_prompt = st.session_state.pop(
         "pending_prompt",
@@ -1221,7 +1126,7 @@ elif page == "AI Chat":
     )
 
     user_input = st.chat_input(
-        "Message your AI agent..."
+        "Ask the agent to work with your files or tasks..."
     )
 
     if pending_prompt:
@@ -1239,156 +1144,102 @@ elif page == "AI Chat":
 
         with st.chat_message("assistant"):
 
-            activities = []
-            new_messages = []
-
-            status_container = st.status(
-                "Agent is processing your request...",
+            status_box = st.status(
+                "Processing your request...",
                 expanded=True,
             )
 
+            activities = []
+            new_messages = []
+            calls_by_id = {}
+
             try:
 
-                previous_messages = (
-                    st.session_state.agent_messages
-                )
-
                 conversation = (
-                    previous_messages
+                    st.session_state.agent_messages
                     + [HumanMessage(content=user_input)]
                 )
 
-                # --------------------------------------------
-                # STREAM LANGGRAPH UPDATES
-                # --------------------------------------------
+                for update in runtime.stream_updates(conversation):
 
-                for update in runtime.stream_updates(
-                    conversation
-                ):
+                    for node_data in update.values():
 
-                    for node_name, node_data in update.items():
-
-                        node_messages = node_data.get(
-                            "messages",
-                            [],
-                        )
-
-                        for message in node_messages:
+                        for message in node_data.get("messages", []):
 
                             new_messages.append(message)
 
-                            # --------------------------------
-                            # AI TOOL CALL
-                            # --------------------------------
-
-                            if isinstance(
-                                message,
-                                AIMessage,
-                            ):
+                            if isinstance(message, AIMessage):
 
                                 for tool_call in message.tool_calls:
 
+                                    call_id = tool_call.get("id")
+                                    tool_name = tool_call.get(
+                                        "name",
+                                        "Unknown",
+                                    )
+
                                     activity = {
-                                        "type": "call",
-                                        "name": tool_call.get(
-                                            "name",
-                                            "Unknown",
-                                        ),
-                                        "server": get_server_for_tool(
-                                            tool_call.get(
-                                                "name",
-                                                "",
-                                            )
-                                        ),
-                                        "arguments": tool_call.get(
-                                            "args",
-                                            {},
-                                        ),
+                                        "name": tool_name,
+                                        "server": get_server_for_tool(tool_name),
+                                        "arguments": tool_call.get("args", {}),
                                         "status": "Running",
+                                        "result": "",
+                                        "duration_ms": None,
                                     }
 
                                     activities.append(activity)
 
-                                    status_container.write(
-                                        f"🔧 Calling "
-                                        f"`{activity['name']}`"
+                                    if call_id:
+                                        calls_by_id[call_id] = activity
+
+                                    status_box.write(
+                                        f"Executing {tool_name}..."
                                     )
 
-                            # --------------------------------
-                            # TOOL RESULT
-                            # --------------------------------
+                            elif isinstance(message, ToolMessage):
 
-                            elif isinstance(
-                                message,
-                                ToolMessage,
-                            ):
-
-                                tool_name = (
-                                    message.name or "Unknown"
-                                )
-
-                                call_activity = next(
-                                    (
-                                        item
-                                        for item in reversed(activities)
-                                        if item["type"] == "call"
-                                        and item["name"] == tool_name
-                                        and item["status"] == "Running"
-                                    ),
+                                call_id = getattr(
+                                    message,
+                                    "tool_call_id",
                                     None,
                                 )
 
-                                if call_activity:
+                                activity = calls_by_id.get(call_id)
 
-                                    call_activity["status"] = (
-                                        "Error"
-                                        if message.status == "error"
-                                        else "Completed"
-                                    )
+                                if activity is None:
 
-                                result_activity = {
-                                    "type": "result",
-                                    "name": tool_name,
-                                    "server": get_server_for_tool(
-                                        tool_name
-                                    ),
-                                    "result": extract_text(
-                                        message.content
-                                    ),
-                                    "status": (
-                                        "Error"
-                                        if message.status == "error"
-                                        else "Completed"
-                                    ),
-                                }
+                                    activity = {
+                                        "name": message.name or "Unknown",
+                                        "server": get_server_for_tool(
+                                            message.name or ""
+                                        ),
+                                        "arguments": {},
+                                        "status": "Running",
+                                        "result": "",
+                                        "duration_ms": None,
+                                    }
 
-                                activities.append(
-                                    result_activity
+                                    activities.append(activity)
+
+                                activity["status"] = (
+                                    "Error"
+                                    if getattr(message, "status", None) == "error"
+                                    else "Completed"
                                 )
 
-                                status_container.write(
-                                    (
-                                        "❌ "
-                                        if result_activity["status"] == "Error"
-                                        else "✅ "
-                                    )
-                                    + f"{tool_name}: "
-                                    + result_activity["status"]
+                                activity["result"] = extract_text(
+                                    message.content
                                 )
 
-                # --------------------------------------------
-                # SAVE LANGGRAPH STATE
-                # --------------------------------------------
+                                status_box.write(
+                                    f"{activity['name']}: {activity['status']}"
+                                )
 
                 st.session_state.agent_messages = (
                     conversation + new_messages
                 )
 
-                # --------------------------------------------
-                # GET FINAL AI RESPONSE
-                # --------------------------------------------
-
-                final_ai_message = next(
+                final_message = next(
                     (
                         message
                         for message in reversed(new_messages)
@@ -1398,20 +1249,13 @@ elif page == "AI Chat":
                     None,
                 )
 
-                if final_ai_message:
+                response_text = (
+                    extract_text(final_message.content)
+                    if final_message
+                    else "The workflow finished without a text response."
+                )
 
-                    response_text = extract_text(
-                        final_ai_message.content
-                    )
-
-                else:
-
-                    response_text = (
-                        "The agent completed the workflow "
-                        "without returning a text response."
-                    )
-
-                status_container.update(
+                status_box.update(
                     label="Request completed",
                     state="complete",
                     expanded=False,
@@ -1419,16 +1263,7 @@ elif page == "AI Chat":
 
                 st.markdown(response_text)
 
-                if activities:
-
-                    with st.expander(
-                        "🔧 MCP execution details",
-                        expanded=True,
-                    ):
-
-                        render_tool_activities(
-                            activities
-                        )
+                render_execution_details(activities)
 
                 st.session_state.messages.append({
                     "role": "assistant",
@@ -1437,129 +1272,134 @@ elif page == "AI Chat":
                 })
 
                 for activity in activities:
-                    add_activity(activity.copy())
+                    record_activity(activity.copy())
 
             except Exception as error:
 
-                logger.exception(
-                    "Agent execution failed"
-                )
+                logger.exception("Agent request failed")
 
-                status_container.update(
-                    label="Agent execution failed",
+                status_box.update(
+                    label="Request failed",
                     state="error",
                 )
 
-                error_message = str(error)
-
-                st.error(error_message)
+                st.error(str(error))
 
                 st.session_state.messages.append({
                     "role": "assistant",
-                    "content": error_message,
+                    "content": f"Request failed: {error}",
                     "activities": activities,
                 })
 
+                for activity in activities:
+                    record_activity(activity.copy())
+
 
 # ============================================================
-# FILESYSTEM PAGE
+# FILES
 # ============================================================
 
-elif page == "Filesystem":
+elif page == "Files":
 
-    st.subheader("📁 Filesystem Explorer")
-
-    st.caption(
-        "Manage files through your Filesystem MCP server."
+    page_header(
+        "Files",
+        "Browse and manage files in your authorized filesystem workspace.",
     )
 
-    # --------------------------------------------------------
-    # FILE LIST
-    # --------------------------------------------------------
+    browse_tab, read_tab, write_tab = st.tabs([
+        "Browse workspace",
+        "Read file",
+        "Create or update",
+    ])
 
-    left, right = st.columns(
-        [1, 1.5]
-    )
+    with browse_tab:
 
-    with left:
+        col_a, col_b = st.columns([3, 1])
 
-        st.markdown("### Workspace")
+        with col_a:
 
-        directory = st.text_input(
-            "Directory",
-            value=".",
-            help="The directory must remain inside the authorized workspace.",
-        )
+            directory = st.text_input(
+                "Directory",
+                value=".",
+            )
 
-        if st.button(
-            "🔄 Refresh Files",
-            use_container_width=True,
-        ):
+        with col_b:
+
+            st.write("")
+            st.write("")
+
+            refresh_files = st.button(
+                "Refresh",
+                type="primary",
+                use_container_width=True,
+            )
+
+        if refresh_files:
 
             try:
 
-                with st.spinner("Loading files..."):
+                with st.spinner("Loading workspace..."):
 
                     result = call_direct_tool(
                         "filesystem",
                         "list_files",
-                        {
-                            "directory": directory,
-                        },
+                        {"directory": directory},
                     )
 
                 st.session_state.filesystem_result = result
 
-                st.success("Workspace loaded.")
-
             except Exception as error:
 
-                st.error(str(error))
+                st.error(f"Unable to list files: {error}")
 
         if "filesystem_result" in st.session_state:
 
-            st.markdown("#### Files and folders")
-
             result = st.session_state.filesystem_result
-
             records = get_task_records(result)
 
             if records is not None:
 
-                st.dataframe(
-                    pd.DataFrame(records),
-                    use_container_width=True,
-                    hide_index=True,
-                )
+                if records:
+
+                    st.dataframe(
+                        pd.DataFrame(records),
+                        use_container_width=True,
+                        hide_index=True,
+                    )
+
+                else:
+
+                    st.info("This directory is empty.")
 
             else:
 
-                st.json(result)
+                st.text(extract_text(result))
 
-    # --------------------------------------------------------
-    # READ FILE
-    # --------------------------------------------------------
+        else:
 
-    with right:
+            st.info(
+                "Select Refresh to browse the workspace."
+            )
 
-        st.markdown("### Read File")
+    with read_tab:
 
-        file_path = st.text_input(
-            "File path",
-            placeholder="sample.txt",
-            key="read_file_path",
-        )
+        with st.form("read_file_form"):
 
-        if st.button(
-            "📖 Read File",
-            use_container_width=True,
-        ):
+            file_path = st.text_input(
+                "File path",
+                placeholder="sample.txt",
+            )
+
+            read_submitted = st.form_submit_button(
+                "Read file",
+                type="primary",
+            )
+
+        if read_submitted:
 
             if not file_path.strip():
 
-                st.warning(
-                    "Enter a file path."
-                )
+                st.warning("Enter a file path.")
 
             else:
 
@@ -1567,83 +1407,68 @@ elif page == "Filesystem":
 
                     with st.spinner("Reading file..."):
 
-                        content = call_direct_tool(
+                        result = call_direct_tool(
                             "filesystem",
                             "read_file",
-                            {
-                                "file_path": file_path.strip(),
-                            },
+                            {"file_path": file_path.strip()},
                         )
 
-                    st.session_state.read_file_content = (
-                        extract_text(content)
-                    )
-
-                    st.session_state.read_file_name = (
-                        file_path
-                    )
-
-                    st.success("File read successfully.")
+                    st.session_state.read_file_name = file_path
+                    st.session_state.read_file_content = extract_text(result)
 
                 except Exception as error:
 
-                    st.error(str(error))
+                    st.error(f"Unable to read file: {error}")
 
         if "read_file_content" in st.session_state:
 
             st.markdown(
-                f"#### {st.session_state.read_file_name}"
+                f"**{st.session_state.read_file_name}**"
             )
 
             st.text_area(
                 "File contents",
                 value=st.session_state.read_file_content,
-                height=260,
+                height=350,
                 disabled=True,
             )
 
-    # --------------------------------------------------------
-    # WRITE FILE
-    # --------------------------------------------------------
+    with write_tab:
 
-    st.divider()
-
-    st.markdown("### Create or Update File")
-
-    st.caption(
-        "This operation writes to the authorized workspace."
-    )
-
-    with st.form("write_file_form"):
-
-        write_path = st.text_input(
-            "File path",
-            placeholder="notes.txt",
+        st.warning(
+            "Saving to an existing path may overwrite its current contents."
         )
 
-        write_content = st.text_area(
-            "File content",
-            height=180,
-            placeholder="Enter the content you want to save...",
-        )
+        with st.form("write_file_form"):
 
-        confirm_write = st.checkbox(
-            "I confirm that I want to create or overwrite this file."
-        )
+            write_path = st.text_input(
+                "File path",
+                placeholder="notes.txt",
+            )
 
-        submitted = st.form_submit_button(
-            "💾 Save File",
-            type="primary",
-            use_container_width=True,
-        )
+            write_content = st.text_area(
+                "Content",
+                height=240,
+            )
 
-        if submitted:
+            confirm_write = st.checkbox(
+                "I confirm this file should be created or overwritten."
+            )
+
+            write_submitted = st.form_submit_button(
+                "Save file",
+                type="primary",
+            )
+
+        if write_submitted:
 
             if not write_path.strip():
+
                 st.warning("Enter a file path.")
 
             elif not confirm_write:
-                st.warning("Please confirm the write operation.")
+
+                st.warning("Confirm the write operation first.")
 
             else:
 
@@ -1661,181 +1486,148 @@ elif page == "Filesystem":
                         )
 
                     st.success("File saved successfully.")
+                    display_result(result)
 
-                    st.json(result)
+                    st.session_state.pop(
+                        "filesystem_result",
+                        None,
+                    )
 
                 except Exception as error:
 
-                    st.error(
-                        f"File operation failed: {error}"
+                    st.error(f"Unable to save file: {error}")
+
+
+# ============================================================
+# TASKS
+# ============================================================
+
+elif page == "Tasks":
+
+    page_header(
+        "Tasks",
+        "Manage task records stored by the Database MCP server.",
+    )
+
+    list_tab, create_tab, update_tab, delete_tab = st.tabs([
+        "All tasks",
+        "Create task",
+        "Update task",
+        "Delete task",
+    ])
+
+    with list_tab:
+
+        filter_col, refresh_col = st.columns([3, 1])
+
+        with filter_col:
+
+            task_filter = st.selectbox(
+                "Status",
+                ["all", "pending", "in_progress", "completed"],
+            )
+
+        with refresh_col:
+
+            st.write("")
+
+            refresh_tasks = st.button(
+                "Refresh",
+                type="primary",
+                use_container_width=True,
+            )
+
+        cache_key = f"tasks_{task_filter}"
+
+        if refresh_tasks or cache_key not in st.session_state:
+
+            try:
+
+                with st.spinner("Loading tasks..."):
+
+                    tasks_result = call_direct_tool(
+                        "database",
+                        "list_tasks",
+                        {"status": task_filter},
                     )
 
+                st.session_state[cache_key] = tasks_result
 
-# ============================================================
-# DATABASE PAGE
-# ============================================================
+            except Exception as error:
 
-elif page == "Database":
+                st.error(f"Unable to load tasks: {error}")
 
-    st.subheader("🗄️ Task Management")
+        tasks_result = st.session_state.get(cache_key)
+        records = get_task_records(tasks_result)
 
-    st.caption(
-        "Manage your SQLite tasks through the Database MCP server."
-    )
+        if records is not None:
 
-    # --------------------------------------------------------
-    # FILTER AND REFRESH
-    # --------------------------------------------------------
+            if records:
 
-    filter_col, refresh_col = st.columns(
-        [3, 1]
-    )
+                df = pd.DataFrame(records)
 
-    with filter_col:
-
-        task_filter = st.selectbox(
-            "Filter by status",
-            [
-                "all",
-                "pending",
-                "in_progress",
-                "completed",
-            ],
-        )
-
-    with refresh_col:
-
-        st.write("")
-
-        refresh_tasks = st.button(
-            "🔄 Refresh",
-            use_container_width=True,
-        )
-
-    if (
-        refresh_tasks
-        or "database_tasks" not in st.session_state
-        or st.session_state.get("database_filter") != task_filter
-    ):
-
-        try:
-
-            with st.spinner("Fetching tasks..."):
-
-                tasks_result = call_direct_tool(
-                    "database",
-                    "list_tasks",
-                    {
-                        "status": task_filter,
-                    },
+                search = st.text_input(
+                    "Search tasks",
+                    placeholder="Search by title or description...",
                 )
 
-            st.session_state.database_tasks = (
-                tasks_result
-            )
+                if search:
 
-            st.session_state.database_filter = (
-                task_filter
-            )
+                    mask = df.astype(str).apply(
+                        lambda column: column.str.contains(
+                            search,
+                            case=False,
+                            na=False,
+                        )
+                    ).any(axis=1)
 
-        except Exception as error:
+                    df = df[mask]
 
-            st.error(
-                f"Could not load tasks: {error}"
-            )
+                st.dataframe(
+                    df,
+                    use_container_width=True,
+                    hide_index=True,
+                )
 
-    # --------------------------------------------------------
-    # TASK TABLE
-    # --------------------------------------------------------
+                st.caption(
+                    f"{len(df)} task(s) displayed."
+                )
 
-    tasks = st.session_state.get(
-        "database_tasks"
-    )
+            else:
 
-    records = get_task_records(tasks)
+                st.info("No tasks found for this status.")
 
-    if records is not None:
+        elif tasks_result is not None:
 
-        st.markdown("### Task Records")
-
-        total = len(records)
-
-        completed = sum(
-            str(item.get("status", "")).lower()
-            == "completed"
-            for item in records
-        )
-
-        pending = sum(
-            str(item.get("status", "")).lower()
-            == "pending"
-            for item in records
-        )
-
-        c1, c2, c3 = st.columns(3)
-
-        c1.metric("Displayed Tasks", total)
-        c2.metric("Completed", completed)
-        c3.metric("Pending", pending)
-
-        if records:
-
-            df = pd.DataFrame(records)
-
-            st.dataframe(
-                df,
-                use_container_width=True,
-                hide_index=True,
-            )
+            st.text(extract_text(tasks_result))
 
         else:
 
-            st.info("No tasks found for this filter.")
+            st.info("Select Refresh to load tasks.")
 
-    elif tasks is not None:
+    with create_tab:
 
-        st.markdown("### Raw Database Response")
-        st.json(tasks)
+        with st.form("create_task_form"):
 
-    # --------------------------------------------------------
-    # CREATE TASK
-    # --------------------------------------------------------
+            title = st.text_input("Title")
+            description = st.text_area("Description")
 
-    st.divider()
+            priority = st.selectbox(
+                "Priority",
+                ["low", "medium", "high"],
+                index=1,
+            )
 
-    st.markdown("### Create New Task")
-
-    with st.form("create_task_form"):
-
-        title = st.text_input(
-            "Task title",
-            placeholder="Review project documentation",
-        )
-
-        description = st.text_area(
-            "Description",
-            placeholder="Describe what needs to be done...",
-        )
-
-        priority = st.selectbox(
-            "Priority",
-            ["low", "medium", "high"],
-            index=1,
-        )
-
-        create_submitted = st.form_submit_button(
-            "➕ Create Task",
-            type="primary",
-            use_container_width=True,
-        )
+            create_submitted = st.form_submit_button(
+                "Create task",
+                type="primary",
+            )
 
         if create_submitted:
 
             if not title.strip():
 
-                st.warning(
-                    "Task title is required."
-                )
+                st.warning("A task title is required.")
 
             else:
 
@@ -1852,83 +1644,57 @@ elif page == "Database":
                     )
 
                     st.success("Task created successfully.")
+                    display_result(result)
 
-                    st.json(result)
+                    for key in list(st.session_state.keys()):
 
-                    st.session_state.pop(
-                        "database_tasks",
-                        None,
-                    )
-
-                    st.rerun()
+                        if key.startswith("tasks_"):
+                            del st.session_state[key]
 
                 except Exception as error:
 
-                    st.error(
-                        f"Task creation failed: {error}"
-                    )
+                    st.error(f"Unable to create task: {error}")
 
-    # --------------------------------------------------------
-    # UPDATE TASK
-    # --------------------------------------------------------
+    with update_tab:
 
-    st.divider()
+        with st.form("update_task_form"):
 
-    st.markdown("### Update Existing Task")
+            task_id = st.number_input(
+                "Task ID",
+                min_value=1,
+                step=1,
+            )
 
-    with st.form("update_task_form"):
+            new_title = st.text_input("New title (optional)")
+            new_description = st.text_area(
+                "New description (optional)"
+            )
 
-        update_id = st.number_input(
-            "Task ID",
-            min_value=1,
-            step=1,
-        )
+            new_status = st.selectbox(
+                "New status",
+                ["", "pending", "in_progress", "completed"],
+            )
 
-        update_status = st.selectbox(
-            "New status",
-            [
-                "",
-                "pending",
-                "in_progress",
-                "completed",
-            ],
-        )
+            new_priority = st.selectbox(
+                "New priority",
+                ["", "low", "medium", "high"],
+            )
 
-        update_priority = st.selectbox(
-            "New priority",
-            [
-                "",
-                "low",
-                "medium",
-                "high",
-            ],
-        )
-
-        update_title = st.text_input(
-            "New title (optional)"
-        )
-
-        update_description = st.text_area(
-            "New description (optional)"
-        )
-
-        update_submitted = st.form_submit_button(
-            "✏️ Update Task",
-            use_container_width=True,
-        )
+            update_submitted = st.form_submit_button(
+                "Update task",
+                type="primary",
+            )
 
         if update_submitted:
 
-            if (
-                not update_status
-                and not update_priority
-                and not update_title.strip()
-                and not update_description.strip()
-            ):
+            if not any([
+                new_title.strip(),
+                new_description.strip(),
+                new_status,
+                new_priority,
+            ]):
 
-                st.warning(
-                    "Provide at least one field to update."
-                )
+                st.warning("Provide at least one field to update.")
 
             else:
 
@@ -1938,64 +1704,55 @@ elif page == "Database":
                         "database",
                         "update_task",
                         {
-                            "task_id": int(update_id),
-                            "title": update_title,
-                            "description": update_description,
-                            "priority": update_priority,
-                            "status": update_status,
+                            "task_id": int(task_id),
+                            "title": new_title,
+                            "description": new_description,
+                            "priority": new_priority,
+                            "status": new_status,
                         },
                     )
 
-                    st.success("Task updated successfully.")
+                    st.success("Task update request completed.")
+                    display_result(result)
 
-                    st.json(result)
+                    for key in list(st.session_state.keys()):
 
-                    st.session_state.pop(
-                        "database_tasks",
-                        None,
-                    )
-
-                    st.rerun()
+                        if key.startswith("tasks_"):
+                            del st.session_state[key]
 
                 except Exception as error:
 
-                    st.error(
-                        f"Task update failed: {error}"
-                    )
+                    st.error(f"Unable to update task: {error}")
 
-    # --------------------------------------------------------
-    # DELETE TASK
-    # --------------------------------------------------------
+    with delete_tab:
 
-    st.divider()
-
-    st.markdown("### Delete Task")
-
-    with st.form("delete_task_form"):
-
-        delete_id = st.number_input(
-            "Task ID to delete",
-            min_value=1,
-            step=1,
-            key="delete_task_id",
+        st.warning(
+            "Deleting a task is permanent. Verify the ID before continuing."
         )
 
-        confirm_delete = st.checkbox(
-            "I understand that this permanently deletes the selected task."
-        )
+        with st.form("delete_task_form"):
 
-        delete_submitted = st.form_submit_button(
-            "🗑️ Delete Task",
-            use_container_width=True,
-        )
+            delete_id = st.number_input(
+                "Task ID",
+                min_value=1,
+                step=1,
+                key="delete_task_id",
+            )
+
+            confirm_delete = st.checkbox(
+                "I confirm that I want to permanently delete this task."
+            )
+
+            delete_submitted = st.form_submit_button(
+                "Delete task",
+                type="primary",
+            )
 
         if delete_submitted:
 
             if not confirm_delete:
 
-                st.warning(
-                    "Confirm before deleting a task."
-                )
+                st.warning("Confirm the deletion first.")
 
             else:
 
@@ -2004,39 +1761,31 @@ elif page == "Database":
                     result = call_direct_tool(
                         "database",
                         "delete_task",
-                        {
-                            "task_id": int(delete_id),
-                        },
+                        {"task_id": int(delete_id)},
                     )
 
                     st.success("Delete request completed.")
+                    display_result(result)
 
-                    st.json(result)
+                    for key in list(st.session_state.keys()):
 
-                    st.session_state.pop(
-                        "database_tasks",
-                        None,
-                    )
-
-                    st.rerun()
+                        if key.startswith("tasks_"):
+                            del st.session_state[key]
 
                 except Exception as error:
 
-                    st.error(
-                        f"Task deletion failed: {error}"
-                    )
+                    st.error(f"Unable to delete task: {error}")
 
 
 # ============================================================
-# ACTIVITY LOGS PAGE
+# ACTIVITY
 # ============================================================
 
-elif page == "Activity Logs":
+elif page == "Activity":
 
-    st.subheader("⚡ Tool Execution History")
-
-    st.caption(
-        "Review the MCP tools used by your AI agent and dashboard."
+    page_header(
+        "Activity",
+        "Review tool executions performed through the AI assistant and workspace.",
     )
 
     activities = list(
@@ -2045,13 +1794,14 @@ elif page == "Activity Logs":
 
     if not activities:
 
-        st.info(
-            "No tool executions have been recorded yet."
+        st.markdown(
+            '<div class="empty-state">No tool executions have been recorded.</div>',
+            unsafe_allow_html=True,
         )
 
     else:
 
-        total_events = len(activities)
+        total = len(activities)
 
         successful = sum(
             item.get("status") == "Completed"
@@ -2063,88 +1813,90 @@ elif page == "Activity Logs":
             for item in activities
         )
 
-        c1, c2, c3 = st.columns(3)
+        columns = st.columns(3)
 
-        c1.metric(
-            "Total Events",
-            total_events,
-        )
-
-        c2.metric(
-            "Successful",
-            successful,
-        )
-
-        c3.metric(
-            "Failed",
-            failed,
-        )
+        columns[0].metric("Total executions", total)
+        columns[1].metric("Successful", successful)
+        columns[2].metric("Failed", failed)
 
         st.divider()
 
-        for index, activity in enumerate(activities):
+        search = st.text_input(
+            "Search activity",
+            placeholder="Search tool name or server...",
+        )
 
-            name = activity.get(
-                "name",
-                "Unknown",
-            )
+        status_filter = st.selectbox(
+            "Execution status",
+            ["All", "Completed", "Error", "Running"],
+        )
 
-            status = activity.get(
-                "status",
-                "Unknown",
-            )
+        filtered = []
 
-            timestamp = activity.get(
-                "timestamp",
-                "",
-            )
+        for activity in activities:
 
-            icon = (
-                "🟢"
-                if status == "Completed"
-                else "🔴"
-                if status == "Error"
-                else "🟡"
-            )
-
-            with st.expander(
-                f"{icon} {name} — {status} — {timestamp}"
+            if (
+                status_filter != "All"
+                and activity.get("status") != status_filter
             ):
+                continue
 
-                st.markdown(
-                    f"**Server:** {activity.get('server', 'Unknown')}"
-                )
+            searchable = (
+                activity.get("name", "")
+                + " "
+                + activity.get("server", "")
+            ).lower()
 
-                if activity.get("arguments"):
+            if search.lower() not in searchable:
+                continue
 
-                    st.markdown("**Arguments**")
+            filtered.append(activity)
 
-                    st.json(
-                        activity["arguments"]
-                    )
+        if not filtered:
 
-                if activity.get("duration_ms") is not None:
+            st.info("No matching activity records.")
+
+        else:
+
+            for activity in filtered:
+
+                status = activity.get("status", "Unknown")
+                name = activity.get("name", "Unknown")
+                timestamp = activity.get("timestamp", "")
+
+                with st.expander(
+                    f"{name} · {status} · {timestamp}"
+                ):
 
                     st.markdown(
-                        f"**Duration:** "
-                        f"{activity['duration_ms']} ms"
+                        f"**Server:** {activity.get('server', 'Unknown')}"
                     )
 
-                if activity.get("result"):
+                    if activity.get("arguments"):
 
-                    st.markdown("**Result**")
+                        st.caption("Arguments")
 
-                    st.code(
-                        activity["result"],
-                        language="text",
-                    )
+                        for key, value in activity["arguments"].items():
+
+                            st.markdown(
+                                f"- **{key.replace('_', ' ').title()}:** "
+                                f"{extract_text(value)}"
+                            )
+
+                    if activity.get("duration_ms") is not None:
+
+                        st.caption(
+                            f"Duration: {activity['duration_ms']} ms"
+                        )
+
+                    if activity.get("result"):
+
+                        st.caption("Result")
+                        st.text(activity["result"])
 
         st.divider()
 
-        if st.button(
-            "Clear Activity History",
-            use_container_width=True,
-        ):
+        if st.button("Clear activity history"):
 
             st.session_state.tool_history = []
             st.rerun()
@@ -2156,12 +1908,6 @@ elif page == "Activity Logs":
 
 st.divider()
 
-st.markdown(
-    """
-    <div class="footer">
-        AGENTIC MCP ECOSYSTEM<br>
-        Built with Gemini · LangGraph · LangChain · MCP · Streamlit
-    </div>
-    """,
-    unsafe_allow_html=True,
+st.caption(
+    "MCP Workspace · Gemini · LangGraph · LangChain · Model Context Protocol"
 )
